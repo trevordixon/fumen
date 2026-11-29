@@ -841,6 +841,16 @@ export function getMusicGlyph(music_font, glyphname){
     return glyph;
 }
 
+/** A font's bytes, from its data: address (base64). */
+function fontBytes(dataUrl){
+    const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    const bytes = new Uint8Array(binary.length);
+    for(let i = 0; i < binary.length; ++i){
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+}
+
 export function preloadPetalumaTextFonts(){
     if(G_petalumaTextFontsPromise){
         return G_petalumaTextFontsPromise;
@@ -849,16 +859,26 @@ export function preloadPetalumaTextFonts(){
         return Promise.resolve();
     }
 
+    // The fonts are handed over as bytes, not as a data: address: a page whose content policy
+    // lets in no font but those fetched from origins it names (a frame an AI assistant shows a
+    // chart in) refuses a data: font, and takes bytes. Where even that fails, the chart is still
+    // drawn: in the page's own fonts of these names if it has them, or in a fallback.
     const faces = [
-        new FontFace("Petaluma Text", "url(" + petalumaTextFonts.PETALUMA_TEXT_WOFF2_DATAURL + ")"),
-        new FontFace("Petaluma Script", "url(" + petalumaTextFonts.PETALUMA_SCRIPT_WOFF2_DATAURL + ")")
-    ];
+        ["Petaluma Text", petalumaTextFonts.PETALUMA_TEXT_WOFF2_DATAURL],
+        ["Petaluma Script", petalumaTextFonts.PETALUMA_SCRIPT_WOFF2_DATAURL]
+    ].map(([family, dataUrl])=>{
+        try {
+            return new FontFace(family, fontBytes(dataUrl));
+        } catch (error) {
+            return new FontFace(family, "url(" + dataUrl + ")");
+        }
+    });
 
     G_petalumaTextFontsPromise = Promise.all(faces.map((face)=>{
         return face.load().then((loadedFace)=>{
             document.fonts.add(loadedFace);
             return loadedFace;
-        });
+        }, ()=>null);
     })).then(()=>{
         return document.fonts.ready;
     });
