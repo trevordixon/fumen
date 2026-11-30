@@ -8,7 +8,7 @@ import * as common from "../common/common";
 import * as graphic from "./graphic";
 import * as presets from "./presets";
 import { getMusicFontProfile } from "./music_font_profiles";
-import { signatureCount, signatureMarks, signatureAccidentals, readClef } from "./signature";
+import { signatureCount, signatureMarks, signatureAccidentals, readClef, bottomLineStep } from "./signature";
 
 /**
  * @typedef RenderParam
@@ -57,6 +57,8 @@ var SR_RENDER_PARAM = {
     x_offset            : 10,
     y_offset_top        : null,  // Without header. Use y_offset as a deafult.
     y_offset_bottom     : null,  // Without footer. Use y_offset as a deafult.
+    narrow_page_width   : 500, // A page narrower than this (a phone held upright) takes narrow_page_x_offset as its left and right margins, where the caller sets none
+    narrow_page_x_offset: 3,
     x_offset_left       : null,  // Use x_offset as a default when null is specified.
     x_offset_right      : null,  // Use x_offset as a default when null is specified.
     y_footer_offset     : 15,
@@ -189,6 +191,7 @@ export class DefaultRenderer extends Renderer {
         }
 
         this.mergeParam(this.init_param, param, false);
+        this.side_margin_given = this.givesSideMargin(param);
         
         this.track = null;
 
@@ -212,9 +215,23 @@ export class DefaultRenderer extends Renderer {
         if("x_offset" in param) param.x_offset_right  = or(param.x_offset_right,  param.x_offset);
     }
 
+    /** Whether the caller says what the left and right margins are (x_offset, or either side's). */
+    givesSideMargin(param){
+        return !!param && ["x_offset", "x_offset_left", "x_offset_right"].some((k) => param[k] !== null && param[k] !== undefined);
+    }
+
     getRenderParamForRun(param){
         let merged = common.deepcopy(this.init_param);
         this.mergeParam(merged, param, false);
+        // A page as narrow as a phone's screen keeps little margin of its own (the screen's edge
+        // is margin enough, and every point of width counts), unless the caller says what to keep.
+        if(!this.side_margin_given && !this.givesSideMargin(param)){
+            const page_width = merged.paper_width / (merged.text_size || 1) / (merged.ncol || 1);
+            if(page_width < merged.narrow_page_width){
+                merged.x_offset_left = merged.narrow_page_x_offset;
+                merged.x_offset_right = merged.narrow_page_x_offset;
+            }
+        }
         return merged;
     }
 
@@ -1529,6 +1546,10 @@ export class DefaultRenderer extends Renderer {
         let rg_mark_detected = false;
         let fixed_mu_elem_detected = false;
         let pitches_detected = false; // written notes with pitches, which only a staff can show
+        // How far the row's written notes reach above the staff's top line and below its bottom line, in steps.
+        let steps_above = 0, steps_below = 0;
+        const row_bottom_step = bottomLineStep(readClef(row_elements_list[0] && row_elements_list[0].getVariable ? row_elements_list[0].getVariable("CLEF") : null));
+        const STEP_OF = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
         for (let ml = 0; ml < row_elements_list.length; ++ml) {
             var m = row_elements_list[ml];
             if(m.renderprop && 
@@ -1564,6 +1585,11 @@ export class DefaultRenderer extends Renderer {
                 } else if (e instanceof common.Chord) {
                     yprof.rs.detected |= e.note_group_list !== null;
                     if (e.note_group_list !== null && e.note_group_list.some((ng) => ng.note_profiles)) pitches_detected = true;
+                    if (e.note_group_list !== null) e.note_group_list.forEach((ng) => (ng.note_profiles || []).forEach((np) => {
+                        const on_staff = STEP_OF[np.note.name] + 7 * (np.note.octave - 3) - row_bottom_step;
+                        steps_above = Math.max(steps_above, on_staff - 8);
+                        steps_below = Math.max(steps_below, -on_staff);
+                    }));
                     if(e.exceptinal_comment && !e.isSyncopatedSource() ){
                         yprof.mu.detected = true;
                         fixed_mu_elem_detected = true;
@@ -1602,6 +1628,13 @@ export class DefaultRenderer extends Renderer {
         yprof.staff_frame = !!yprof.rs.detected && !yprof.rhythm_in_bar;
         // A row with pitched notes says what they are: a clef and the key's signature open it.
         yprof.signature = pitches_detected && yprof.staff_frame;
+        // Notes that rise above the staff (with their accidentals and ties) would be drawn through
+        // the chord names: the names stand that much higher. Notes far below get room under the staff.
+        if (yprof.signature) {
+            const half_space = param.rs_area_height / 8;
+            if (steps_above > 0) yprof.rs.margin = [yprof.rs.margin[0] + (steps_above + 2) * half_space, yprof.rs.margin[1]];
+            if (steps_below > 2) yprof.rs.margin = [yprof.rs.margin[0], yprof.rs.margin[1] + (steps_below - 2) * half_space];
+        }
         if (yprof.chords_lifted) {
             yprof.body.margin = [param.margin_top + param.rhythm_chord_lift, param.margin_bottom];
         }
