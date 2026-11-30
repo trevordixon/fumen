@@ -120,6 +120,7 @@ var SR_RENDER_PARAM = {
 
     // Horizontal settings
     header_body_margin  : 5, // Margin between header and body (x-direction): room after the barline
+    note_lead           : 7, // More room after the barline on a staff with pitched notes: a note head, its stem or its accidental is not drawn against the line
     body_footer_margin  : 2, // Margin between body and footer (x-direction)
 
     // Chord settings
@@ -1744,8 +1745,10 @@ export class DefaultRenderer extends Renderer {
                 }
             });
 
-            meas_fixed_width += param.header_body_margin;
-            all_fixed_width_details.push({type:"fixed",f:param.header_body_margin});
+            // (A staff with pitched notes: a little more, so a bar's first note stands clear of its barline.)
+            const lead = param.header_body_margin + (yprof.signature ? param.note_lead : 0);
+            meas_fixed_width += lead;
+            all_fixed_width_details.push({type:"fixed",f:lead});
 
             var rberet = this.renderBodyElements(
                 false, x, elements, 
@@ -2466,7 +2469,7 @@ export class DefaultRenderer extends Renderer {
 
             let header_width = x - meas_start_x;
 
-            x += param.header_body_margin;
+            x += param.header_body_margin + (yprof.signature ? param.note_lead : 0);
 
             // Draw body
             let rberet = this.renderBodyElements(
