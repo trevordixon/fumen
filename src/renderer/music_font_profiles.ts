@@ -36,6 +36,9 @@ interface RhythmProfile {
   timeSigScale: number;
   timeSigLeftMargin: number;
   timeSigCenterYOffset: number;
+  /** The treble clef's glyph, in staff spaces: its height, and how far it reaches above the G line it sits on. */
+  gClefHeight: number;
+  gClefAboveG: number;
 }
 
 interface RestProfile {
@@ -83,7 +86,9 @@ const BRAVURA_PROFILE: MusicFontProfile = {
     flagWidthScale: 1.1,
     timeSigScale: 1.0,
     timeSigLeftMargin: 2,
-    timeSigCenterYOffset: 0
+    timeSigCenterYOffset: 0,
+    gClefHeight: 7.024,
+    gClefAboveG: 4.392
   },
   rest: {
     stackXShift: 2,
@@ -159,7 +164,9 @@ const PETALUMA_PROFILE: MusicFontProfile = {
     ...BRAVURA_PROFILE.rhythm,
     timeSigScale: 1.38,
     timeSigLeftMargin: 1,
-    timeSigCenterYOffset: -1
+    timeSigCenterYOffset: -1,
+    gClefHeight: 6.272,
+    gClefAboveG: 4.036
   }
 };
 

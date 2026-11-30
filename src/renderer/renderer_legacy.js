@@ -1,5 +1,6 @@
 import * as common from "../common/common";
 import * as graphic from "./graphic";
+import { shownNote } from "./signature";
 
 export class Renderer {
     constructor() {
@@ -494,21 +495,23 @@ export class Renderer {
                             A: 5,
                             B: 6
                         };
+                        // The note as shown: moved with the chords when the chart is shown in another key.
+                        const note = music_context.shown_keys ? shownNote(note_profiles[nri].note, music_context.shown_keys.from, music_context.shown_keys.to) : note_profiles[nri].note;
                         var pos_idx =
-                            NLIST[note_profiles[nri].note.name] +
-                            7 * (note_profiles[nri].note.octave - 3); // C3 is 0
+                            NLIST[note.name] +
+                            7 * (note.octave - 3); // C3 is 0
                         var yoffset = pos_idx * dy; // C3 offset = 0
                         var pos_on_5line = Math.round(yoffset / dy) - 2;
                         pos_on_5lines.push(pos_on_5line);
                         if (
                             music_context.accidental_info[pos_idx] ==
-                            note_profiles[nri].note.accidental
+                            note.accidental
                         )
                             sharp_flats.push(null);
                         // no need of accidental. null is no mark. 0 is natural.
-                        else sharp_flats.push(note_profiles[nri].note.accidental); // 0 is natural. null is no mark.
+                        else sharp_flats.push(note.accidental); // 0 is natural. null is no mark.
                         music_context.accidental_info[pos_idx] =
-                            note_profiles[nri].note.accidental;
+                            note.accidental;
                     }
                 }
             }
@@ -866,6 +869,10 @@ export class Renderer {
             //let ys = balkenGroup[gbi].balken_element.notes_coord[1]; // This is relative value to rs_y_base
             let e = balkenGroup[gbi].e;
             let group_y = [];
+            // The notes' places on the staff as generateBalkenElement worked them out (as shown:
+            // moved with the chords when the chart is shown in another key), in the same order.
+            let shown_steps = balkenGroup[gbi].balken_element.pos_on_5lines;
+            let shown_i = 0;
             if(e instanceof common.Space || e instanceof common.Simile || e.note_group_list === null){
                 group_y.push(rs_y_base + _5lines_intv * 2); // center (slash fallback)
             }else{
@@ -875,6 +882,7 @@ export class Renderer {
                     if (note_profiles === null) {
                         // slash or rest
                         group_y.push(parseInt(rs_y_base + _5lines_intv * 2)); // center
+                        ++shown_i;
                         //pos_on_5lines.push(4); // Not used, but put center line for now.
                     } else {
                         // notes
@@ -892,6 +900,8 @@ export class Renderer {
                             var pos_idx =
                                 NLIST[note_profiles[nri].note.name] +
                                 7 * (note_profiles[nri].note.octave - 3); // C3 is 0
+                            if (shown_steps && Number.isFinite(shown_steps[shown_i])) pos_idx = shown_steps[shown_i] + 2;
+                            ++shown_i;
                             var yoffset = pos_idx * dy; // C3 offset = 0
                             var ypos = rs_y_base + dy * 10 - yoffset; // rs_y_base corresopnds to the center of rs region and is corresponding to A3 when the notes are drawn with "top".
                             //var pos_on_5line = Math.round(yoffset / dy) - 2;

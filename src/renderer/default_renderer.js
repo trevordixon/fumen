@@ -8,6 +8,7 @@ import * as common from "../common/common";
 import * as graphic from "./graphic";
 import * as presets from "./presets";
 import { getMusicFontProfile } from "./music_font_profiles";
+import { signatureCount, signatureMarks, signatureAccidentals } from "./signature";
 
 /**
  * @typedef RenderParam
@@ -1017,6 +1018,14 @@ export class DefaultRenderer extends Renderer {
             first_li: null, // length indicator of the first element amongcurrently stored elements. This shall be non-null other than first state
             in_tuplet: false // tuplet mode or not
         };
+        // The key the chart is shown in: its signature goes on every row with pitched notes, and
+        // when that is not the key it is written in, the notes are shown moved (signature.js).
+        const keys = track.getKey();
+        const written_key = keys.originalKey;
+        const shown_key = typeof keys.key === "string" && /^\s*[A-G]/.test(keys.key) ? keys.key : written_key;
+        music_context.signature_count = signatureCount(shown_key);
+        // (Plain data: the context is copied for the measuring pass.)
+        music_context.shown_keys = shown_key !== written_key ? { from: written_key, to: shown_key } : null;
 
         let meas_row_list = [];
         // Firstly, just split with new lines
@@ -1586,6 +1595,8 @@ export class DefaultRenderer extends Renderer {
         yprof.chords_lifted = no_staff && (!!yprof.rs.detected || chord_with_simile);
         // Barlines and what goes with them are drawn on the staff only when there is one.
         yprof.staff_frame = !!yprof.rs.detected && !yprof.rhythm_in_bar;
+        // A row with pitched notes says what they are: a clef and the key's signature open it.
+        yprof.signature = pitches_detected && yprof.staff_frame;
         if (yprof.chords_lifted) {
             yprof.body.margin = [param.margin_top + param.rhythm_chord_lift, param.margin_bottom];
         }
@@ -1684,7 +1695,8 @@ export class DefaultRenderer extends Renderer {
             // TODO : consider key infomration
             // TODO : consider tie
             // C3 -> 0x3C as 0 C-2 as index 0, G8 as 127(0x7F)
-            music_context.accidental_info = new Array(128).fill(0);
+            // Under a signature, a note of the key needs no accidental of its own.
+            music_context.accidental_info = yprof.signature ? signatureAccidentals(music_context.signature_count) : new Array(128).fill(0);
 
             // measure object
             let m = row_elements_list[ml];
@@ -1714,6 +1726,11 @@ export class DefaultRenderer extends Renderer {
                     all_fixed_width_details.push({type:"fixed", f:r.width});
                     e.renderprop = { w: r.width };
                     header_boundary_type = r.draw_type;
+                    if (ml == 0 && yprof.signature) {
+                        const sw = this.drawSignature(paper, 0, 0, param, music_context.signature_count, false).width;
+                        meas_fixed_width += sw;
+                        all_fixed_width_details.push({type:"fixed", f:sw});
+                    }
                 } else if (e instanceof common.Time) {
                     let lead = this.timeSigGapAfterBoundary(header_boundary_type);
                     // Room for the wider of the two numbers: 12/8, 13/8 and x/16 have two digits.
@@ -2295,7 +2312,8 @@ export class DefaultRenderer extends Renderer {
             // TODO : consider key infomration
             // TODO : consider tie
             // C3 -> 0x3C as 0 C-2 as index 0, G8 as 127(0x7F)
-            music_context.accidental_info = new Array(128).fill(0);
+            // Under a signature, a note of the key needs no accidental of its own.
+            music_context.accidental_info = yprof.signature ? signatureAccidentals(music_context.signature_count) : new Array(128).fill(0);
 
             // balken context inside a measure
             let balken = {
@@ -2402,6 +2420,9 @@ export class DefaultRenderer extends Renderer {
                     meas_start_x_actual_boundary = r.actual_boundary;
                     if(r.bb) this.hitManager.add(paper, r.bb, e);
                     if(r.bb2) this.hitManager.add(paper, r.bb2, e);
+                    if (ml == 0 && yprof.signature) {
+                        x += this.drawSignature(paper, x, y_body_or_rs_base, param, music_context.signature_count, true).width;
+                    }
                 } else if (e instanceof common.Time) {
                     let chord_str_height = graphic.getCharProfile(
                         param.base_font_size, null, paper.ratio, paper.zoom).height;
@@ -2732,6 +2753,32 @@ export class DefaultRenderer extends Renderer {
 
         // return {y_base:y_base + param.row_height + param.row_margin};
         return { rm_detected: yprof.rm.detected, mu_y: yprof.mu.y, y_base: yprof.end.y };
+    }
+
+    /**
+     * The treble clef and the key's signature at the start of a row with pitched notes, from x
+     * (just after the row's opening barline), on the staff whose top line is at y_top. Returns
+     * the width taken, measured the same whether or not it is drawn.
+     */
+    drawSignature(paper, x, y_top, param, count, draw) {
+        const intv = param.rs_area_height / 4;
+        const profile = (this.music_font_profile && this.music_font_profile.rhythm) || {};
+        const clefHeight = typeof profile.gClefHeight === "number" ? profile.gClefHeight : 7.0;
+        const clefAboveG = typeof profile.gClefAboveG === "number" ? profile.gClefAboveG : 4.4;
+        const accYOffset = profile.noteAccidentalYOffset || { 11: -0.5, 1: 0, 0: 0 };
+        const accHeight = profile.noteAccidentalHeightScale || 2.5;
+        const glyphs = { 11: "uni266D", 1: "uni266F" };
+        let cx = x + 3;
+        // The G clef sits on the second line from the bottom.
+        const y_g = y_top + intv * 3;
+        const clef = graphic.canvasImage(paper, this.getMusicGlyph("uniE050"), cx, y_g - clefAboveG * intv, null, clefHeight * intv, "lt", draw);
+        cx += clef.bb.get().w + 3;
+        signatureMarks(count).forEach((mark) => {
+            const y = y_top + (intv / 2) * (8 - mark.step);
+            const r = graphic.canvasImage(paper, this.getMusicGlyph(glyphs[mark.acc]), cx, y + intv * (accYOffset[mark.acc] || 0), null, intv * accHeight, "lm", draw);
+            cx += r.bb.get().w + 0.5;
+        });
+        return { width: cx + 3 - x };
     }
 
     drawSegno(paper, param, x, y, segno, B) {
