@@ -686,7 +686,8 @@ export class Renderer {
                     //   2 : Right side of note
                     //   3 : Right side of note including dots
                     balken_element.notes_coord.x
-                        .push([x, note_x_center, note_right_side, note_right_side + dots_bounding_box.get().w]);
+                        // (After a dot, a little more: a tie starts clear of the dot, not through it.)
+                        .push([x, note_x_center, note_right_side, note_right_side + dots_bounding_box.get().w + (numdot > 0 ? 4 : 0)]);
                 }
                 
                 // draw sharp, flat and natrual

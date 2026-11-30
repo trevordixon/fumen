@@ -120,7 +120,8 @@ var SR_RENDER_PARAM = {
 
     // Horizontal settings
     header_body_margin  : 5, // Margin between header and body (x-direction): room after the barline
-    note_lead           : 7, // More room after the barline on a staff with pitched notes: a note head, its stem or its accidental is not drawn against the line
+    wrap_notated_rows   : false, // true: a row with pitched notes that is wider than the page is broken at a barline, not squeezed to fit as rows are otherwise
+    note_lead           : 10, // More room after the barline on a staff with pitched notes: a note head, its stem or its accidental is not drawn against the line
     body_footer_margin  : 2, // Margin between body and footer (x-direction)
 
     // Chord settings
@@ -1127,6 +1128,9 @@ export class DefaultRenderer extends Renderer {
                 meas_row_block_ids = [];
             }
         }
+
+        // A row of written notes that is too wide for the page goes over as many rows as it needs.
+        meas_row_list = this.wrapNotatedRows(track, meas_row_list, param, page_content_width, music_context);
 
         // Make y-strack elements, and mark the rehearsal mark position
         var y_stacks = [];
@@ -2760,6 +2764,71 @@ export class DefaultRenderer extends Renderer {
 
         // return {y_base:y_base + param.row_height + param.row_margin};
         return { rm_detected: yprof.rm.detected, mu_y: yprof.mu.y, y_base: yprof.end.y };
+    }
+
+    /**
+     * Rows as the chart has them, except that a row with pitched notes which is wider than the
+     * page is broken at barlines into the fewest rows that fit, its bars shared out evenly by
+     * width. Chord names and rhythm slashes are squeezed to fit a narrow page and stay readable;
+     * note heads, stems and accidentals squeezed the same way run into each other.
+     */
+    wrapNotatedRows(track, rows, param, page_content_width, music_context) {
+        const pitched = (m) => m.childNodes.some((e) =>
+            e instanceof common.Chord && e.note_group_list && e.note_group_list.some((ng) => ng.note_profiles));
+        if (!param.wrap_notated_rows) return rows;
+        if (!rows.some((row) => row.meas_row.length > 1 && row.meas_row.some(pitched))) return rows;
+
+        if (!this.memCanvas) {
+            this.memCanvas = graphic.createScratchCanvas();
+            graphic.setupHiDPICanvas(this.memCanvas, param.paper_width / param.text_size, 400 / param.text_size, param.pixel_ratio, param.text_size);
+        }
+        graphic.setCanvasTextRenderConfig(this.memCanvas, this.text_render_config);
+        const context = common.deepcopy(music_context);
+        // What a row's own clef and signature take, near enough, when a row becomes two.
+        const opening = this.drawSignature(this.memCanvas, 0, 0, param, music_context.signature_count, "treble", false).width;
+
+        const out = [];
+        rows.forEach((row, i) => {
+            const list = row.meas_row;
+            if (list.length < 2 || !list.some(pitched)) { out.push(row); return; }
+            const before = i > 0 ? rows[i - 1].meas_row : null;
+            const after = i < rows.length - 1 ? rows[i + 1].meas_row : null;
+            const prev_measure = before ? before[before.length - 1] : null;
+            const next_measure = after ? after[0] : null;
+            // Measured as stage 1 measures it (which measures the rows again, as they end up).
+            list.forEach((m) => {
+                m.renderprop.body_grouping_info = this.determineBodyElementGrouping(this.classifyElements(m).body);
+            });
+            const yprof = this.screeningYAreas(list, 0, param, list[0].getVariable("SHOW_STAFF"),
+                list[0].getVariable("REHARSAL_MARK_POSITION") == "Inner", prev_measure, false, false);
+            if (!yprof.signature) { out.push(row); return; }
+            const widths = this.screeningzXAreas(track, 0, this.memCanvas, list, prev_measure, next_measure, yprof, param, context)
+                .map((info) => info.meas_fixed_width);
+            const total = widths.reduce((sum, w) => sum + w, 0);
+            if (total <= page_content_width) { out.push(row); return; }
+
+            let n = 2;
+            while (n < list.length && total + (n - 1) * opening > n * page_content_width) ++n;
+            // Bars to each row in turn, until it has its share of the width.
+            const share = total / n;
+            const cuts = [0];
+            let acc = 0;
+            for (let k = 0; k < list.length; ++k) {
+                const rows_left = n - cuts.length;
+                const bars_left = list.length - k;
+                if (k > cuts[cuts.length - 1] && rows_left > 0 && (acc + widths[k] / 2 > share * cuts.length || bars_left <= rows_left)) cuts.push(k);
+                acc += widths[k];
+            }
+            cuts.push(list.length);
+            for (let c = 0; c + 1 < cuts.length; ++c) {
+                out.push({
+                    meas_row: list.slice(cuts[c], cuts[c + 1]),
+                    meas_row_rg_ids: row.meas_row_rg_ids.slice(cuts[c], cuts[c + 1]),
+                    meas_row_block_ids: row.meas_row_block_ids.slice(cuts[c], cuts[c + 1])
+                });
+            }
+        });
+        return out;
     }
 
     /** The clef a row's notes are read in: %CLEF set before the row, else the chart's. */
