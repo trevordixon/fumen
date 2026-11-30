@@ -999,10 +999,14 @@ export class Renderer {
                     var prev_coord = music_context.tie_info.rs_prev_coord;
                     var psm = music_context.tie_info.rs_prev_meas;
 
-                    // Check the consistency.
-                    if (prev_coord.y.length != ys.length) {
-                        throw "INVALID TIE NOTATION";
-                    }
+                    // A tie joins what is there: a chord with notes tied to one with other notes,
+                    // fewer, or none written (a slash) is drawn note to note as far as they pair
+                    // off, and the rest to the last one. (It used to refuse the whole chart.)
+                    const prev_n = prev_coord.y ? prev_coord.y.length : 0;
+                    const tie_n = prev_n && ys.length ? Math.max(prev_n, ys.length) : 0;
+                    // The row before, or another page: the tie is drawn in two halves.
+                    const other_row = music_context.tie_info.rs_prev_tie_paper != paper ||
+                        !psm || !meas || !psm.renderprop || !meas.renderprop || psm.renderprop.y !== meas.renderprop.y;
 
                     let dy = 0;
                     let sdx = 0;
@@ -1030,26 +1034,27 @@ export class Renderer {
                         }
                     }
 
-                    for (let ci = 0; ci < ys.length; ++ci) {
+                    for (let ti = 0; ti < tie_n; ++ti) {
+                        const pi = Math.min(ti, prev_n - 1);
+                        const ci = Math.min(ti, ys.length - 1);
                         let y = ys[ci];
                         //let prev_draw_scale = music_context.tie_info.rs_prev_draw_scale;
 
-                        if ((y != prev_coord.y[ci]) || 
-                             music_context.tie_info.rs_prev_tie_paper != paper) {
+                        if (other_row) {
 
                             // Crossing measure row. Previous RS mark could be on another page.
                             // Make sure to create curve on the paper on which previous RS is drawn.
                             var brace_points = [
-                                [prev_coord.x[ci][3] + sdx, prev_coord.y[ci] + dy],
-                                [prev_coord.x[ci][3] + sdx, prev_coord.y[ci] - round + dy],
-                                [psm.renderprop.meas_end_x + 20, prev_coord.y[ci] - round + dy],
-                                [psm.renderprop.meas_end_x + 20, prev_coord.y[ci] + dy]
+                                [prev_coord.x[pi][3] + sdx, prev_coord.y[pi] + dy],
+                                [prev_coord.x[pi][3] + sdx, prev_coord.y[pi] - round + dy],
+                                [psm.renderprop.meas_end_x + 20, prev_coord.y[pi] - round + dy],
+                                [psm.renderprop.meas_end_x + 20, prev_coord.y[pi] + dy]
                             ];
 
                             let clip_rect = [
-                                prev_coord.x[ci][3] +sdx, 
-                                (prev_coord.y[ci] - 50), 
-                                (psm.renderprop.meas_end_x - (prev_coord.x[ci][3] + sdx)  + 5),
+                                prev_coord.x[pi][3] +sdx, 
+                                (prev_coord.y[pi] - 50), 
+                                (psm.renderprop.meas_end_x - (prev_coord.x[pi][3] + sdx)  + 5),
                                 100];
 
                             // eslint-disable-next-line no-constant-condition
@@ -1092,8 +1097,8 @@ export class Renderer {
 
                         } else {
                             let brace_points = [
-                                [prev_coord.x[ci][3] + sdx, prev_coord.y[ci] + dy],
-                                [prev_coord.x[ci][3] + sdx, prev_coord.y[ci] - round + dy],
+                                [prev_coord.x[pi][3] + sdx, prev_coord.y[pi] + dy],
+                                [prev_coord.x[pi][3] + sdx, prev_coord.y[pi] - round + dy],
                                 [xs[ci][0] + edx, y - round + dy],
                                 [xs[ci][0] + edx, y + dy]
                             ];
