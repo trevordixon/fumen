@@ -949,6 +949,9 @@ export class Renderer {
         }
         center_y = Math.floor(center_y / cnt_y);
         let upper_flag = center_y > rs_y_base + _5lines_intv * 2;
+        // The chord names are just above the staff: a stem that would reach up out of the staff
+        // (three and a half spaces above the group's top note) goes down instead, clear of them.
+        if (upper_flag && min_y - _5lines_intv * 3.5 < rs_y_base - _5lines_intv * 0.5) upper_flag = false;
         return {upper_flag, gbi_at_min_y, gbi_at_max_y, min_y, max_y};
     }
 
