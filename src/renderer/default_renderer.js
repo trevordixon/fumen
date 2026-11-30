@@ -8,7 +8,7 @@ import * as common from "../common/common";
 import * as graphic from "./graphic";
 import * as presets from "./presets";
 import { getMusicFontProfile } from "./music_font_profiles";
-import { signatureCount, signatureMarks, signatureAccidentals } from "./signature";
+import { signatureCount, signatureMarks, signatureAccidentals, readClef } from "./signature";
 
 /**
  * @typedef RenderParam
@@ -1681,6 +1681,8 @@ export class DefaultRenderer extends Renderer {
         var key = track.getVariable("KEY");
 
         let dammy_rs_area_height = 24; // any value is ok
+        // The row's clef (%CLEF before the row, else the chart's): where its notes sit on the staff.
+        music_context.clef = this.rowClef(track, row_elements_list);
 
         // Determine the width of each measure
         var x_width_info = []; // for number of measures
@@ -1727,7 +1729,7 @@ export class DefaultRenderer extends Renderer {
                     e.renderprop = { w: r.width };
                     header_boundary_type = r.draw_type;
                     if (ml == 0 && yprof.signature) {
-                        const sw = this.drawSignature(paper, 0, 0, param, music_context.signature_count, false).width;
+                        const sw = this.drawSignature(paper, 0, 0, param, music_context.signature_count, music_context.clef, false).width;
                         meas_fixed_width += sw;
                         all_fixed_width_details.push({type:"fixed", f:sw});
                     }
@@ -2269,6 +2271,8 @@ export class DefaultRenderer extends Renderer {
             ? row_elements_list[0].getVariable("SHOW_STAFF")
             : track.getVariable("SHOW_STAFF");
 
+        music_context.clef = this.rowClef(track, row_elements_list);
+
         /* Reference reserved width for empty measures or chord symbol without base names*/
         var C7_width = 20;
 
@@ -2421,7 +2425,7 @@ export class DefaultRenderer extends Renderer {
                     if(r.bb) this.hitManager.add(paper, r.bb, e);
                     if(r.bb2) this.hitManager.add(paper, r.bb2, e);
                     if (ml == 0 && yprof.signature) {
-                        x += this.drawSignature(paper, x, y_body_or_rs_base, param, music_context.signature_count, true).width;
+                        x += this.drawSignature(paper, x, y_body_or_rs_base, param, music_context.signature_count, music_context.clef, true).width;
                     }
                 } else if (e instanceof common.Time) {
                     let chord_str_height = graphic.getCharProfile(
@@ -2755,25 +2759,33 @@ export class DefaultRenderer extends Renderer {
         return { rm_detected: yprof.rm.detected, mu_y: yprof.mu.y, y_base: yprof.end.y };
     }
 
+    /** The clef a row's notes are read in: %CLEF set before the row, else the chart's. */
+    rowClef(track, row_elements_list) {
+        const first = row_elements_list && row_elements_list[0];
+        return readClef(first && first.getVariable ? first.getVariable("CLEF") : track.getVariable("CLEF"));
+    }
+
     /**
-     * The treble clef and the key's signature at the start of a row with pitched notes, from x
-     * (just after the row's opening barline), on the staff whose top line is at y_top. Returns
-     * the width taken, measured the same whether or not it is drawn.
+     * The clef and the key's signature at the start of a row with pitched notes, from x (just
+     * after the row's opening barline), on the staff whose top line is at y_top. Returns the
+     * width taken, measured the same whether or not it is drawn.
      */
-    drawSignature(paper, x, y_top, param, count, draw) {
+    drawSignature(paper, x, y_top, param, count, clef, draw) {
         const intv = param.rs_area_height / 4;
         const profile = (this.music_font_profile && this.music_font_profile.rhythm) || {};
-        const clefHeight = typeof profile.gClefHeight === "number" ? profile.gClefHeight : 7.0;
-        const clefAboveG = typeof profile.gClefAboveG === "number" ? profile.gClefAboveG : 4.4;
+        const num = (v, d) => (typeof v === "number" ? v : d);
+        const bass = clef === "bass";
+        const clefHeight = bass ? num(profile.fClefHeight, 3.6) : num(profile.gClefHeight, 7.0);
+        const clefAbove = bass ? num(profile.fClefAboveF, 1.05) : num(profile.gClefAboveG, 4.4);
         const accYOffset = profile.noteAccidentalYOffset || { 11: -0.5, 1: 0, 0: 0 };
         const accHeight = profile.noteAccidentalHeightScale || 2.5;
         const glyphs = { 11: "uni266D", 1: "uni266F" };
         let cx = x + 3;
-        // The G clef sits on the second line from the bottom.
-        const y_g = y_top + intv * 3;
-        const clef = graphic.canvasImage(paper, this.getMusicGlyph("uniE050"), cx, y_g - clefAboveG * intv, null, clefHeight * intv, "lt", draw);
-        cx += clef.bb.get().w + 3;
-        signatureMarks(count).forEach((mark) => {
+        // The G clef sits on the second line from the bottom, the F clef on the fourth.
+        const y_line = y_top + intv * (bass ? 1 : 3);
+        const drawn = graphic.canvasImage(paper, this.getMusicGlyph(bass ? "uniE062" : "uniE050"), cx, y_line - clefAbove * intv, null, clefHeight * intv, "lt", draw);
+        cx += drawn.bb.get().w + 3;
+        signatureMarks(count, clef).forEach((mark) => {
             const y = y_top + (intv / 2) * (8 - mark.step);
             const r = graphic.canvasImage(paper, this.getMusicGlyph(glyphs[mark.acc]), cx, y + intv * (accYOffset[mark.acc] || 0), null, intv * accHeight, "lm", draw);
             cx += r.bb.get().w + 0.5;

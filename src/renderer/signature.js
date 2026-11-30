@@ -23,6 +23,15 @@ const MAJOR_COUNT = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7, F: -
 // A key nobody writes a signature for (G#, D#, A# major) is drawn as the key that sounds the same.
 const SAME_AS = { "G#": "Ab", "D#": "Eb", "A#": "Bb", "E#": "F", "B#": "C", Fb: "E" };
 
+/** %CLEF as the renderer uses it: "bass", or "treble" for anything else. */
+export function readClef(value) {
+    return typeof value === "string" && value.trim().toUpperCase() === "BASS" ? "bass" : "treble";
+}
+/** The step (C3 = 0) of the staff's bottom line: E3 under a treble clef, G1 under a bass clef. */
+export function bottomLineStep(clef) {
+    return clef === "bass" ? -10 : 2;
+}
+
 /** A key as written in %KEY ("Bb", "F#m", "C minor"): its tonic and whether it is minor. Null when there is none. */
 export function readKey(key) {
     const m = /^\s*([A-G])([#b]?)\s*(m(?!aj)|min)?/i.exec(typeof key === "string" ? key : "");
@@ -48,10 +57,12 @@ export function signatureCount(key) {
 }
 
 /** The signature's marks, left to right: { acc, step } (step: lines and spaces above the staff's bottom line). */
-export function signatureMarks(count) {
+export function signatureMarks(count, clef) {
     const n = Math.min(7, Math.abs(count));
+    // Under a bass clef every mark sits a line lower (the same notes, two steps down the staff).
+    const shift = clef === "bass" ? -2 : 0;
     const out = [];
-    for (let i = 0; i < n; ++i) out.push(count > 0 ? { acc: SHARP, step: SHARP_STEPS[i] } : { acc: FLAT, step: FLAT_STEPS[i] });
+    for (let i = 0; i < n; ++i) out.push(count > 0 ? { acc: SHARP, step: SHARP_STEPS[i] + shift } : { acc: FLAT, step: FLAT_STEPS[i] + shift });
     return out;
 }
 

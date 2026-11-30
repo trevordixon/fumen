@@ -1,6 +1,6 @@
 import * as common from "../common/common";
 import * as graphic from "./graphic";
-import { shownNote } from "./signature";
+import { shownNote, bottomLineStep } from "./signature";
 
 export class Renderer {
     constructor() {
@@ -501,7 +501,8 @@ export class Renderer {
                             NLIST[note.name] +
                             7 * (note.octave - 3); // C3 is 0
                         var yoffset = pos_idx * dy; // C3 offset = 0
-                        var pos_on_5line = Math.round(yoffset / dy) - 2;
+                        // Counted from the staff's bottom line: the treble clef's E3, or the bass clef's G1.
+                        var pos_on_5line = Math.round(yoffset / dy) - bottomLineStep(music_context.clef);
                         pos_on_5lines.push(pos_on_5line);
                         if (
                             music_context.accidental_info[pos_idx] ==
