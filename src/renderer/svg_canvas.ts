@@ -189,6 +189,8 @@ export type SvgCommand =
       readonly h: number;
       readonly m: Matrix;
       readonly alpha?: number;
+      /** The colour the glyph is drawn in, where it is not the plain ink (a role's colour). */
+      readonly color?: string;
     }
   | { readonly op: "clip"; readonly d: string; readonly m: Matrix }
   | { readonly op: "endClip" };
@@ -235,6 +237,12 @@ type Segment =
   | { readonly k: "M" | "L"; readonly p: readonly [number, number] }
   | { readonly k: "C"; readonly p: readonly [number, number, number, number, number, number] }
   | { readonly k: "Z" };
+
+/** Whether a fill is the plain black ink (a glyph drawn in it carries no colour of its own). */
+function isPlainInk(color: string): boolean {
+  const c = color.replace(/\s+/g, "").toLowerCase();
+  return c === "#000000" || c === "#000" || c === "black" || c === "rgb(0,0,0)" || c === "rgba(0,0,0,1)";
+}
 
 function colorString(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : fallback;
@@ -529,6 +537,7 @@ export class SvgContext2D {
       op: "image",
       src: image.src,
       ...(typeof image.fumenGlyph === "string" ? { glyph: image.fumenGlyph } : {}),
+      ...(isPlainInk(this.state.fillStyle) ? {} : { color: this.state.fillStyle }),
       naturalWidth: image.width,
       naturalHeight: image.height,
       x,
@@ -792,6 +801,8 @@ function serialize(canvas: SvgCanvas): string {
   const defs: string[] = [];
   const body: string[] = [];
   const images = new Map<string, string>();
+  // A glyph in a colour: the image through a filter that floods its shape with the colour.
+  const tints = new Map<string, string>();
   let clipCount = 0;
   let openClips = 0;
 
@@ -827,7 +838,20 @@ function serialize(canvas: SvgCanvas): string {
         const sy = c.naturalHeight > 0 ? c.h / c.naturalHeight : 1;
         const placed = multiply(c.m, [sx, 0, 0, sy, c.x, c.y]);
         const opacity = c.alpha !== undefined ? ` opacity="${num(c.alpha)}"` : "";
-        body.push(`<use href="#${id}"${opacity}${transformAttr(placed)}/>`);
+        let tint = "";
+        if (c.color !== undefined) {
+          let tid = tints.get(c.color);
+          if (tid === undefined) {
+            tid = "t" + tints.size;
+            tints.set(c.color, tid);
+            defs.push(
+              `<filter id="${tid}" color-interpolation-filters="sRGB"><feFlood flood-color="${escapeXml(c.color)}"/>` +
+              `<feComposite in2="SourceAlpha" operator="in"/></filter>`
+            );
+          }
+          tint = ` filter="url(#${tid})"`;
+        }
+        body.push(`<use href="#${id}"${opacity}${tint}${transformAttr(placed)}/>`);
         break;
       }
       case "clip": {

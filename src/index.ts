@@ -37,6 +37,7 @@ export type {
 export type { EmbeddedTextFont, RenderedDrawing } from "./api/public-api";
 
 export { SvgCanvas, SvgContext2D, CanvasTextMeasurer, setTextMeasurer } from "./renderer/svg_canvas";
+export { COLOR_PRESETS, resolveColors } from "./renderer/default_renderer";
 export type { SvgCanvasOptions, SvgCommand, SvgDrawing, SvgTextMetrics, TextMeasurer } from "./renderer/svg_canvas";
 
 export { setupHiDPICanvas } from "./renderer/graphic";

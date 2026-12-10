@@ -148,6 +148,13 @@ var SR_RENDER_PARAM = {
     master_elem_selection           : "default", // "chord" | "rs"
     scale_if_overlap                : 1, // 1 or 0
     background_color                : "white", // null will be transparent
+    // Colours by role. What a mark is for says what colour it is, so marks that go together read
+    // as a pair: everything that repeats in one colour, every sign and jump in another.
+    // color_preset names a set (COLOR_PRESETS); colors, a map of role to CSS colour, changes or
+    // adds to it (null for a role: the plain ink). Roles: title, subtitle, artist, section, chord,
+    // comment, time, repeat, sign, barline.
+    color_preset                    : "roles", // "roles" | "accent" | "plain"
+    colors                          : null,
     row_gen_mode                    : "default", // "dfault" | "constant_meas"
     row_gen_n_meas                  : 4
 };
@@ -158,6 +165,33 @@ var SR_RENDER_PARAM = {
  * @callback canvasProvider
  * @return {(HTMLElement|import("./svg_canvas").SvgCanvas|Promise<HTMLElement|import("./svg_canvas").SvgCanvas>)} HTML canvas element, or an SvgCanvas to get SVG
  */
+
+/**
+ * The colour sets a chart can be drawn in. Each colour reads on white, and on the dark page the
+ * apps make of it (inverted, hue kept).
+ *  - roles: time signatures step back, what repeats is blue, signs and jumps are orange.
+ *  - accent: everything that is not a chord in one red.
+ *  - plain: one ink.
+ */
+export const COLOR_PRESETS = {
+    plain: {},
+    roles: { time: "#767676", repeat: "#1565c0", sign: "#d84a00" },
+    accent: { section: "#c0392b", time: "#c0392b", repeat: "#c0392b", sign: "#c0392b" }
+};
+
+/** The colour of each role that has one, from the render parameters. */
+export function resolveColors(param) {
+    const preset = COLOR_PRESETS[param && param.color_preset];
+    const colors = Object.assign({}, preset || {});
+    const own = param && param.colors;
+    if (own && typeof own === "object") {
+        for (const role of Object.keys(own)) {
+            if (typeof own[role] === "string" && own[role]) colors[role] = own[role];
+            else delete colors[role];
+        }
+    }
+    return colors;
+}
 
 export class DefaultRenderer extends Renderer {
 
@@ -943,12 +977,32 @@ export class DefaultRenderer extends Renderer {
         return Math.max(fsize * 0.4, fsize * width / measured);
     }
 
+    /**
+     * Runs `draw` with the ink of `role` on `paper`, and puts the ink back after: lines, text and
+     * music glyphs drawn meanwhile are that colour. A role with no colour draws in the ink as it is.
+     */
+    inked(paper, role, draw) {
+        const color = this.role_colors && this.role_colors[role];
+        if (!color) return draw();
+        const ctx = paper.getContext("2d");
+        const fill = ctx.fillStyle;
+        const stroke = ctx.strokeStyle;
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+        try {
+            return draw();
+        } finally {
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+        }
+    }
+
     drawheader(canvas, param, stage, x, width, track){
         let max_header_height = 0;
 
         // Title
         if(track.getVariable("TITLE")){
-            let ri = graphic.canvasText(
+            let ri = this.inked(canvas, "title", () => graphic.canvasText(
                 canvas,
                 x + width / 2,
                 param.y_title_offset,
@@ -956,7 +1010,7 @@ export class DefaultRenderer extends Renderer {
                 this.fittedFontSize(canvas, track.getVariable("TITLE"), param.title_font_size, width, stage == 2, {font:param.title_font}),
                 "ct",
                 null, stage==1, {font:param.title_font}
-            );
+            ));
 
             max_header_height = Math.max(max_header_height, param.y_title_offset + ri.height);
 
@@ -965,7 +1019,7 @@ export class DefaultRenderer extends Renderer {
 
         // Sub Title
         if (track.getVariable("SUB_TITLE")){
-            let ri = graphic.canvasText(
+            let ri = this.inked(canvas, "subtitle", () => graphic.canvasText(
                 canvas,
                 x + width / 2,
                 param.y_subtitle_offset,
@@ -973,7 +1027,7 @@ export class DefaultRenderer extends Renderer {
                 this.fittedFontSize(canvas, track.getVariable("SUB_TITLE"), param.subtitle_font_size, width, stage == 2, {font:param.subtitle_font}),
                 "ct",
                 null, stage==1, {font:param.subtitle_font}
-            );
+            ));
 
             max_header_height = Math.max(max_header_height, param.y_subtitle_offset + ri.height);
 
@@ -982,7 +1036,7 @@ export class DefaultRenderer extends Renderer {
 
         // Artist
         if(track.getVariable("ARTIST")){
-            let ri = graphic.canvasText(
+            let ri = this.inked(canvas, "artist", () => graphic.canvasText(
                 canvas,
                 x + width,
                 param.y_artist_offset,
@@ -990,7 +1044,7 @@ export class DefaultRenderer extends Renderer {
                 param.artist_font_size,
                 "rt",
                 null, stage==1, {font:param.artist_font}
-            );
+            ));
 
             max_header_height = Math.max(max_header_height, param.y_artist_offset + ri.height);
 
@@ -1221,6 +1275,8 @@ export class DefaultRenderer extends Renderer {
         let yse = y_stacks;
 
         let y_base_screening = 0;
+
+        this.role_colors = resolveColors(param);
 
         let headerHeight = this.drawheader(this.memCanvas, param, 1, 0, 100, track); // x position, width is dammy, as only height information is important.
         if(headerHeight > 0){
@@ -2282,8 +2338,10 @@ export class DefaultRenderer extends Renderer {
         const ending = this.open_ending;
         this.open_ending = null;
         if (!ending || ending.paper !== paper || x <= ending.sx) return;
-        graphic.canvasLine(paper, ending.sx, ending.ly, x, ending.ly);
-        if (with_tick) graphic.canvasLine(paper, x, ending.ly, x, ending.ly + ending.oy);
+        this.inked(paper, "repeat", () => {
+            graphic.canvasLine(paper, ending.sx, ending.ly, x, ending.ly);
+            if (with_tick) graphic.canvasLine(paper, x, ending.ly, x, ending.ly + ending.oy);
+        });
     }
 
     renderMeasureRow(
@@ -2369,7 +2427,7 @@ export class DefaultRenderer extends Renderer {
 
                 let reharsal_group = m.renderprop.rg_from_here;
 
-                let r = graphic.canvasTextWithBox(
+                let r = this.inked(paper, "section", () => graphic.canvasTextWithBox(
                     paper,
                     meas_base_x,
                     inner_reharsal_mark ? yprof.mu.y : yprof.rm.y,
@@ -2377,7 +2435,7 @@ export class DefaultRenderer extends Renderer {
                     param.reharsal_mark_font_size,
                     2, 
                     graphic.getCharProfile(param.reharsal_mark_font_size, null, paper.ratio, paper.zoom).height
-                );
+                ));
                 
                 this.hitManager.add(paper, r.bb, reharsal_group);
 
@@ -2412,7 +2470,7 @@ export class DefaultRenderer extends Renderer {
                 } else if (e instanceof common.Comment) {
                     // If this comment is associated with a chord with exceptional comment, not rendered here.
                     if (!e.chorddep) {
-                        let r = graphic.canvasText(
+                        let r = this.inked(paper, "comment", () => graphic.canvasText(
                             paper,
                             meas_base_x + mh_offset,
                             yprof.mu.y + yprof.mu.height,
@@ -2422,7 +2480,7 @@ export class DefaultRenderer extends Renderer {
                             null,
                             null,
                             {font:param.annotation_font}
-                        );
+                        ));
                         mh_offset += r.width;
                         this.hitManager.add(paper, r.bb, e);
                     }
@@ -2497,8 +2555,8 @@ export class DefaultRenderer extends Renderer {
                         });
                         return { bb: bb };
                     };
-                    let rd = drawNumber(e.numer, numerW, "lb");
-                    let rn = drawNumber(e.denom, denomW, "lt");
+                    let rd = this.inked(paper, "time", () => drawNumber(e.numer, numerW, "lb"));
+                    let rn = this.inked(paper, "time", () => drawNumber(e.denom, denomW, "lt"));
                     x += e.renderprop.w;
                     this.hitManager.add(paper, rd.bb.add_BB(rn.bb), e);
                 }
@@ -2596,7 +2654,7 @@ export class DefaultRenderer extends Renderer {
             // Draw Upper and Lower Signs
             for (let ei = 0; ei < elements.measure_wide.length; ++ei) {
                 let e = elements.measure_wide[ei];
-                if (e instanceof common.LoopIndicator) {
+                if (e instanceof common.LoopIndicator) this.inked(paper, "repeat", () => {
                     let bb = new graphic.BoundingBox();
                     var oy = 12;
                     var ly = yprof.body.y - 2 - oy - (yprof.chords_lifted ? param.rhythm_ending_raise : 0);
@@ -2619,7 +2677,7 @@ export class DefaultRenderer extends Renderer {
                         "lm", null, null, {font:param.repeat_mark_font}
                     );
                     this.hitManager.add(paper, bb.add_BB(r.bb), e);
-                } else if (e instanceof common.LongRest) {
+                }); else if (e instanceof common.LongRest) {
                     let height = yprof.staff_frame ? param.rs_area_height : param.row_height;
                     let sx =
                         meas_start_x +
@@ -2899,6 +2957,10 @@ export class DefaultRenderer extends Renderer {
     }
 
     drawSegno(paper, param, x, y, segno, B) {
+        return this.inked(paper, "sign", () => this.drawSegnoPlain(paper, param, x, y, segno, B));
+    }
+
+    drawSegnoPlain(paper, param, x, y, segno, B) {
         var lx = x;
         var img_width = B/3;
         var img_height = B/2;
@@ -2945,6 +3007,10 @@ export class DefaultRenderer extends Renderer {
     }
 
     drawCoda(paper, param, x, y, align, coda, B) {
+        return this.inked(paper, "sign", () => this.drawCodaPlain(paper, param, x, y, align, coda, B));
+    }
+
+    drawCodaPlain(paper, param, x, y, align, coda, B) {
         let bb = new graphic.BoundingBox();
         var width = 0;
         var ys = 0;
@@ -3016,6 +3082,10 @@ export class DefaultRenderer extends Renderer {
      * imports write it) is drawn as the symbol: an arc over a dot.
      */
     renderChordComment(paper, x, y_bottom, comment, param) {
+        return this.inked(paper, "comment", () => this.renderChordCommentPlain(paper, x, y_bottom, comment, param));
+    }
+
+    renderChordCommentPlain(paper, x, y_bottom, comment, param) {
         const text = String(comment ?? "").trim();
         if (text === "\u{1D110}" || /^fermata$/i.test(text)) {
             const w = param.base_font_size * 0.62;
@@ -3244,7 +3314,12 @@ export class DefaultRenderer extends Renderer {
         return {width: width, bb:bb};
     }
 
-    renderChord(
+    renderChord(draw, chord, transpose, half_type, key, canvas, x, y_body_base, param, C7_width) {
+        return this.inked(canvas, "chord", () =>
+            this.renderChordPlain(draw, chord, transpose, half_type, key, canvas, x, y_body_base, param, C7_width));
+    }
+
+    renderChordPlain(
         draw,
         chord,
         transpose,
@@ -3754,6 +3829,10 @@ export class DefaultRenderer extends Renderer {
      * Draws one end-of-measure mark right-aligned at `x`; returns its bounding box.
      */
     drawFooterMark(paper, param, x, y, e) {
+        return this.inked(paper, "sign", () => this.drawFooterMarkPlain(paper, param, x, y, e));
+    }
+
+    drawFooterMarkPlain(paper, param, x, y, e) {
         if (e instanceof common.Coda) {
             return this.drawCoda(paper, param, x, y, "rb", e, param.base_font_size).bb;
         }
@@ -3783,7 +3862,17 @@ export class DefaultRenderer extends Renderer {
         return (drawType === "b" || drawType === "B") ? 4 : 0;
     }
 
-    drawBoundary(
+    drawBoundary(side, e0, e1, is_row_edge, canvas, x, y_body_base, row_height, base_body_height, param, draw, below_barline = 0) {
+        // A repeat sign, and the "(3 times)" under it, are the repeat colour; other barlines are plain.
+        const type = (is_row_edge === null || is_row_edge == false)
+            ? this.boundaryTypeWithoutLineBreak(e0, e1)
+            : this.boundaryTypeWithLineBreak(e0, e1, side);
+        const repeats = type === "b" || type === "e" || type === "B";
+        return this.inked(canvas, repeats ? "repeat" : "barline", () =>
+            this.drawBoundaryPlain(side, e0, e1, is_row_edge, canvas, x, y_body_base, row_height, base_body_height, param, draw, below_barline));
+    }
+
+    drawBoundaryPlain(
         side,
         e0,
         e1,

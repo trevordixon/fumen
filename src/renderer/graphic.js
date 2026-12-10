@@ -437,6 +437,44 @@ export function canvasTextWithBox(canvas, x, y, text, fsize, margin=2, min_width
     return {bb: new BoundingBox(x, y, ret.width+2*margin, ret.height+2*margin)};
 }
 
+// A music glyph in a colour: the glyph painted over with the ink, at the size it is drawn at.
+// Kept by glyph, colour and size (a chart draws few of each).
+const G_tintedImages = new Map();
+const PLAIN_INKS = new Set(["#000000", "#000", "black", "rgb(0,0,0)", "rgba(0,0,0,1)"]);
+
+/**
+ * `img` as the context's ink draws it: itself in the plain ink, and where drawing is recorded
+ * (SvgCanvas says the colour with the image); else a canvas holding the glyph in that colour.
+ */
+function tintedImage(canvas, ctx, img, w, h){
+    const ink = typeof ctx.fillStyle === "string" ? ctx.fillStyle.replace(/\s+/g, "").toLowerCase() : "";
+    if(!ink || PLAIN_INKS.has(ink) || canvas instanceof SvgCanvas || typeof document === "undefined") return img;
+    // Device pixels: what the context scales user space by (pixel ratio and zoom).
+    let scale = 1;
+    if(typeof ctx.getTransform === "function"){
+        const t = ctx.getTransform();
+        scale = Math.max(Math.hypot(t.a, t.b), Math.hypot(t.c, t.d)) || 1;
+    }
+    const pw = Math.max(1, Math.min(2048, Math.ceil(w * scale)));
+    const ph = Math.max(1, Math.min(2048, Math.ceil(h * scale)));
+    const key = (img.fumenGlyph || img.src) + "|" + (img.src ? img.src.length : 0) + "|" + ink + "|" + pw + "x" + ph;
+    let tinted = G_tintedImages.get(key);
+    if(!tinted){
+        tinted = document.createElement("canvas");
+        tinted.width = pw;
+        tinted.height = ph;
+        const tctx = tinted.getContext("2d");
+        if(!tctx) return img;
+        tctx.drawImage(img, 0, 0, pw, ph);
+        tctx.globalCompositeOperation = "source-in";
+        tctx.fillStyle = ink;
+        tctx.fillRect(0, 0, pw, ph);
+        if(G_tintedImages.size > 400) G_tintedImages.clear();
+        G_tintedImages.set(key, tinted);
+    }
+    return tinted;
+}
+
 export function canvasImage(canvas, img, x, y, w, h, align = "lt", draw=true)
 {
     let act_w = img.width;
@@ -467,7 +505,7 @@ export function canvasImage(canvas, img, x, y, w, h, align = "lt", draw=true)
     if(draw){
         let ctx = canvas.getContext("2d");
         ctx.drawImage(
-            img,
+            tintedImage(canvas, ctx, img, act_w, act_h),
             x + x_shift,
             y + y_shift,
             act_w,
