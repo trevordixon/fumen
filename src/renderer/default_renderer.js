@@ -2824,7 +2824,7 @@ export class DefaultRenderer extends Renderer {
                 } else if (ends_row) {
                     this.closeEnding(paper, meas_end_x - 4, false);
                 } else {
-                    graphic.canvasLine(paper, ending.sx, ending.ly, meas_end_x, ending.ly);
+                    this.inked(paper, "repeat", () => graphic.canvasLine(paper, ending.sx, ending.ly, meas_end_x, ending.ly));
                     ending.sx = meas_end_x;
                 }
             }

@@ -447,7 +447,10 @@ const PLAIN_INKS = new Set(["#000000", "#000", "black", "rgb(0,0,0)", "rgba(0,0,
  * (SvgCanvas says the colour with the image); else a canvas holding the glyph in that colour.
  */
 function tintedImage(canvas, ctx, img, w, h){
-    const ink = typeof ctx.fillStyle === "string" ? ctx.fillStyle.replace(/\s+/g, "").toLowerCase() : "";
+    // The ink as the context says it paints with; without its spaces only to tell the plain ink
+    // and to name the kept canvas (a colour such as oklch(0.6 0.2 40) is not one without them).
+    const paint = typeof ctx.fillStyle === "string" ? ctx.fillStyle : "";
+    const ink = paint.replace(/\s+/g, "").toLowerCase();
     if(!ink || PLAIN_INKS.has(ink) || canvas instanceof SvgCanvas || typeof document === "undefined") return img;
     // Device pixels: what the context scales user space by (pixel ratio and zoom).
     let scale = 1;
@@ -467,7 +470,7 @@ function tintedImage(canvas, ctx, img, w, h){
         if(!tctx) return img;
         tctx.drawImage(img, 0, 0, pw, ph);
         tctx.globalCompositeOperation = "source-in";
-        tctx.fillStyle = ink;
+        tctx.fillStyle = paint;
         tctx.fillRect(0, 0, pw, ph);
         if(G_tintedImages.size > 400) G_tintedImages.clear();
         G_tintedImages.set(key, tinted);
