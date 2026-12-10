@@ -169,13 +169,15 @@ var SR_RENDER_PARAM = {
 /**
  * The colour sets a chart can be drawn in. Each colour reads on white, and on the dark page the
  * apps make of it (inverted, hue kept).
- *  - roles: time signatures step back, what repeats is blue, signs and jumps are orange.
+ *  - roles: time signatures are green, what repeats is blue, signs and jumps are orange. The
+ *    three are far apart from one another and from black, also as red-green colour blindness
+ *    sees them (blue, vermilion and bluish green, after Okabe and Ito, darkened to read as text).
  *  - accent: everything that is not a chord in one red.
  *  - plain: one ink.
  */
 export const COLOR_PRESETS = {
     plain: {},
-    roles: { time: "#767676", repeat: "#1565c0", sign: "#d84a00" },
+    roles: { time: "#00805d", repeat: "#0072b2", sign: "#c75300" },
     accent: { section: "#c0392b", time: "#c0392b", repeat: "#c0392b", sign: "#c0392b" }
 };
 
