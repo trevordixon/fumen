@@ -14,6 +14,7 @@ import { Parser as LegacyParser } from "../parser/parser";
 import { tokenizeFumen } from "./tokenizer";
 import { SvgCanvas, type SvgCanvasOptions, type SvgDrawing } from "../renderer/svg_canvas";
 import { PETALUMA_SCRIPT_WOFF2_DATAURL, PETALUMA_TEXT_WOFF2_DATAURL } from "../renderer/petaluma_text_fonts";
+import { RIGHTEOUS_TTF_DATAURL } from "../renderer/display_fonts";
 
 export function parse(code: string, options: ParseOptions = {}): ParseResult {
   return parseFumen(code, options);
@@ -108,12 +109,14 @@ export interface EmbeddedTextFont {
 }
 
 /**
- * The text fonts fumen draws with and carries itself (the Petaluma text fonts). A browser loads
+ * The text fonts fumen draws with and carries itself (the Petaluma text fonts, and Righteous for
+ * the title and the artist). A browser loads
  * them as it renders; a host that measures and draws text itself loads these.
  */
 export function embeddedTextFonts(): EmbeddedTextFont[] {
   return [
     { family: "Petaluma Text", dataURL: PETALUMA_TEXT_WOFF2_DATAURL },
-    { family: "Petaluma Script", dataURL: PETALUMA_SCRIPT_WOFF2_DATAURL }
+    { family: "Petaluma Script", dataURL: PETALUMA_SCRIPT_WOFF2_DATAURL },
+    { family: "Righteous", dataURL: RIGHTEOUS_TTF_DATAURL }
   ];
 }

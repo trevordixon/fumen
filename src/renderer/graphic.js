@@ -1,6 +1,7 @@
 import * as fonts from "./fonts";
 import * as petalumaFonts from "./fonts_petaluma";
 import * as petalumaTextFonts from "./petaluma_text_fonts";
+import { RIGHTEOUS_TTF_DATAURL } from "./display_fonts";
 import { SvgCanvas, hostTextMeasurer, textMeasurerGeneration } from "./svg_canvas";
 
 var G_memCanvasStore = {}; // refered by ratio&zoom
@@ -342,6 +343,7 @@ export function canvasText(canvas, x, y, text, fsize, align, xwidth, notdraw, op
         t: "top",
         m: "middle",
         b: "bottom",
+        a: "alphabetic", // with opt.raw only: (x, y) is on the line the letters stand on
         d: "top" // default
     };
     var orgfont = context.font;
@@ -906,7 +908,8 @@ export function preloadPetalumaTextFonts(){
     // drawn: in the page's own fonts of these names if it has them, or in a fallback.
     const faces = [
         ["Petaluma Text", petalumaTextFonts.PETALUMA_TEXT_WOFF2_DATAURL],
-        ["Petaluma Script", petalumaTextFonts.PETALUMA_SCRIPT_WOFF2_DATAURL]
+        ["Petaluma Script", petalumaTextFonts.PETALUMA_SCRIPT_WOFF2_DATAURL],
+        ["Righteous", RIGHTEOUS_TTF_DATAURL]
     ].map(([family, dataUrl])=>{
         try {
             return new FontFace(family, fontBytes(dataUrl));

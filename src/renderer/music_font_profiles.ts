@@ -9,7 +9,7 @@ interface TextProfile {
   artistFont: FontConf[] | null;
   annotationFont: FontConf[] | null;
   repeatMarkFont: FontConf[] | null;
-  paramOverrides: Record<string, number> | null;
+  paramOverrides: Record<string, number | string> | null;
 }
 
 interface ChordProfile {
@@ -112,7 +112,10 @@ const PETALUMA_PROFILE: MusicFontProfile = {
       { "font-family": "'Arial'" }
     ],
     defaultTextSizeScale: 1.02,
+    // The title and the artist are in a face of their own (Righteous), in small capitals. It is
+    // named upright and regular: the first weight and style named in a list are the line's.
     titleFont: [
+      { "font-family": "'Righteous'", "font-weight": "normal", "font-style": "normal" },
       { "font-family": "'Petaluma Script'" },
       { "font-family": "'PetalumaScript'" },
       { "font-family": "'Times New Roman'", "font-style": "italic", "font-weight": "bold" }
@@ -125,6 +128,7 @@ const PETALUMA_PROFILE: MusicFontProfile = {
       { "font-family": "'Arial'", "font-weight": "600" }
     ],
     artistFont: [
+      { "font-family": "'Righteous'", "font-weight": "normal", "font-style": "normal" },
       { "font-family": "'Petaluma Script'" },
       { "font-family": "'PetalumaScript'" },
       { "font-family": "'Petaluma Text'" },
@@ -146,10 +150,16 @@ const PETALUMA_PROFILE: MusicFontProfile = {
       { "font-family": "'Arial'", "font-weight": "bold" }
     ],
     paramOverrides: {
-      title_font_size: 16,
+      title_font_size: 26,
       subtitle_font_size: 11,
-      artist_font_size: 13,
-      reharsal_mark_font_size: 12
+      artist_font_size: 14,
+      reharsal_mark_font_size: 12,
+      // Below the taller title.
+      y_subtitle_offset: 27,
+      y_artist_offset: 27,
+      title_caps: "small",
+      artist_caps: "small",
+      reharsal_mark_caps: "upper"
     }
   },
   chord: {

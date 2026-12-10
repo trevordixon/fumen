@@ -68,6 +68,11 @@ var SR_RENDER_PARAM = {
     title_font_size         : 14,
     subtitle_font_size      : 12,
     artist_font_size        : 14, // 
+    // Letter case as drawn (the chart's text is untouched): "none" as written, "upper" all
+    // capitals, "small" small capitals (what is written lower case as smaller capitals).
+    title_caps              : "none",
+    artist_caps             : "none",
+    reharsal_mark_caps      : "none",
     base_font_size          : 28, // Chord symbol font size
     chord_font_scale        : 1.0, // Additional chord-only scaling
     music_font              : "bravura", // bravura | petaluma | custom
@@ -999,19 +1004,64 @@ export class DefaultRenderer extends Renderer {
         }
     }
 
+    /**
+     * A line of the header in the letter case `caps` names: as written, all capitals, or small
+     * capitals (capitals at `fsize`, what is written lower case as capitals at 78% of it, all
+     * standing on one line). Its top is at `y`. Drawn (not `measure`) it is made smaller, down to
+     * 40%, to fit `width`. Returns what canvasText does: width, height, bb.
+     */
+    headerText(canvas, x, y, text, fsize, align, measure, opt, caps, width){
+        text = String(text);
+        if(caps !== "small"){
+            if(caps === "upper") text = text.toUpperCase();
+            return graphic.canvasText(canvas, x, y, text,
+                this.fittedFontSize(canvas, text, fsize, width, !measure, opt), align, null, measure, opt);
+        }
+        const runs = [];
+        for(const ch of text){
+            const upper = ch.toUpperCase();
+            const scale = ch !== upper ? 0.78 : 1;
+            const last = runs[runs.length - 1];
+            if(last && last.scale === scale) last.text += upper;
+            else runs.push({ text: upper, scale: scale });
+        }
+        const widthAt = (size) => runs.reduce((sum, r) => {
+            r.w = graphic.canvasText(canvas, 0, 0, r.text, size * r.scale, "lt", null, true, opt).width;
+            return sum + r.w;
+        }, 0);
+        let size = fsize;
+        let total = widthAt(size);
+        if(!measure && width > 0 && total > width){
+            size = Math.max(fsize * 0.4, fsize * width / total);
+            total = widthAt(size);
+        }
+        // A capital's height: the measuring pass reserves the full size's, which a fitted one is within.
+        const height = graphic.canvasText(canvas, 0, 0, "D", size, "lt", null, true, opt).height;
+        const left = align[0] === "c" ? x - total / 2 : align[0] === "r" ? x - total : x;
+        if(!measure){
+            let cx = left;
+            const raw = Object.assign({}, opt, { raw: true });
+            runs.forEach((r) => {
+                graphic.canvasText(canvas, cx, y + height, r.text, size * r.scale, "la", null, false, raw);
+                cx += r.w;
+            });
+        }
+        return { width: total, height: height, bb: new graphic.BoundingBox(left, y, total, height) };
+    }
+
     drawheader(canvas, param, stage, x, width, track){
         let max_header_height = 0;
 
         // Title
         if(track.getVariable("TITLE")){
-            let ri = this.inked(canvas, "title", () => graphic.canvasText(
+            let ri = this.inked(canvas, "title", () => this.headerText(
                 canvas,
                 x + width / 2,
                 param.y_title_offset,
                 track.getVariable("TITLE"),
-                this.fittedFontSize(canvas, track.getVariable("TITLE"), param.title_font_size, width, stage == 2, {font:param.title_font}),
+                param.title_font_size,
                 "ct",
-                null, stage==1, {font:param.title_font}
+                stage==1, {font:param.title_font}, param.title_caps, width
             ));
 
             max_header_height = Math.max(max_header_height, param.y_title_offset + ri.height);
@@ -1038,14 +1088,14 @@ export class DefaultRenderer extends Renderer {
 
         // Artist
         if(track.getVariable("ARTIST")){
-            let ri = this.inked(canvas, "artist", () => graphic.canvasText(
+            let ri = this.inked(canvas, "artist", () => this.headerText(
                 canvas,
                 x + width,
                 param.y_artist_offset,
                 track.getVariable("ARTIST"),
                 param.artist_font_size,
                 "rt",
-                null, stage==1, {font:param.artist_font}
+                stage==1, {font:param.artist_font}, param.artist_caps, 0
             ));
 
             max_header_height = Math.max(max_header_height, param.y_artist_offset + ri.height);
@@ -2433,7 +2483,7 @@ export class DefaultRenderer extends Renderer {
                     paper,
                     meas_base_x,
                     inner_reharsal_mark ? yprof.mu.y : yprof.rm.y,
-                    reharsal_group.name,
+                    param.reharsal_mark_caps === "upper" ? String(reharsal_group.name).toUpperCase() : reharsal_group.name,
                     param.reharsal_mark_font_size,
                     2, 
                     graphic.getCharProfile(param.reharsal_mark_font_size, null, paper.ratio, paper.zoom).height
