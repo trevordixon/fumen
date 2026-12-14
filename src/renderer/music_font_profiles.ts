@@ -158,8 +158,7 @@ const PETALUMA_PROFILE: MusicFontProfile = {
       y_subtitle_offset: 27,
       y_artist_offset: 27,
       title_caps: "small",
-      artist_caps: "small",
-      reharsal_mark_caps: "upper"
+      artist_caps: "small"
     }
   },
   chord: {
